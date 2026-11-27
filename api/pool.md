@@ -104,6 +104,11 @@ Creates a charge instruction. The `Idempotency-Key` header is required.
 
 Completion is not returned synchronously. Observe it through the `pool.transfer.completed` / `pool.transfer.failed` webhooks ([Webhooks](webhooks.md)) or `GET /pool/transfer/{transferId}`.
 
+An instruction normally settles within a few seconds. If it stays `pending` for longer, Pay3 is confirming the movement with the card platform and will settle or fail it; the amount stays reserved in `pendingTransfers` meanwhile and no funds are lost. While an instruction is `pending`:
+
+- Do not send a new instruction for the same charge with a different `Idempotency-Key` — that is a second charge. Re-sending the same key is safe and returns the existing instruction.
+- If it is still `pending` after 30 minutes, contact Pay3 with the `transferId`.
+
 Re-sending the same `Idempotency-Key` creates only one instruction. The same key with a different amount or user returns `409`, so the result of a `$300` instruction is never returned for a `$3000` request. See [Idempotency](idempotency.md).
 
 ### Eligible users

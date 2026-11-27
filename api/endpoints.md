@@ -199,6 +199,25 @@ Lists a user's cards.
   - These six fields are the entire response. Card-platform internal identifiers, billing address, email, price lists and feature flags are not included.
   - Card type, status and last four digits are also available per user from `cards` in `GET /users/{userId}` ([Users](users.md)).
 
+#### Cancelled and expired cards — planned (SANDBOX from 2026-12-08)
+
+**Planned — available in SANDBOX from 2026-12-08.** Until then the request body is `{ userId }`, the fields below are not accepted, and the response is as described above.
+
+Two optional body fields will let you read cards that can no longer be used: `{ userId, includeClosed?, cardId? }`.
+
+- `includeClosed` (optional boolean): `true` appends the user's cards that can no longer be used (cancelled or expired) after the usable ones.
+- `cardId` (optional string): returns only that card, **including a card that can no longer be used** (no `includeClosed` needed). An unknown `cardId` returns `200` with `data: []`. Use it to confirm a card's final state after a missed [`card.closed`](webhooks.md) webhook.
+- A value of the wrong type (for example `"includeClosed": "yes"`, `"cardId": 123` or `"cardId": ""`) returns `400`.
+- **Without `includeClosed: true` or `cardId` the response is unchanged**: only usable cards are listed, with the six fields above.
+- With either of them, every card also carries `closedAt`: `null` for a usable card, otherwise when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). A card that can no longer be used has `status` `cancelled` (stopped working before its expiry date — cancelled by the user, by support or by the card issuer) or `expired` (reached its expiry date) and `last4` / `currency` / `balance` set to `null`. The card's expiry date itself is never returned.
+
+```json
+{ "message": "Cards fetched successfully", "data": [
+  { "id": "cee34fdd-51cc-49bd-b71a-d6bc0653bb34", "cardType": "virtual", "status": "active", "last4": "9924", "currency": "USD", "balance": "2.60", "closedAt": null },
+  { "id": "5b1e0c7a-8d2f-4f61-9a3e-7c4d2b9e1f08", "cardType": "physical", "status": "cancelled", "last4": null, "currency": null, "balance": null, "closedAt": "2026-11-20T03:14:15.000Z" }
+], "code": 0 }
+```
+
 ### POST /card/fetch_card_details
 
 - body: `{ userId, cardId }`

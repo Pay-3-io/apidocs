@@ -11,12 +11,12 @@
 - [Quickstart](api/quickstart.md): from access token to a virtual card
 - [Authentication](api/authentication.md): OAuth access tokens, Bearer rules, tenant isolation
 - [Environments](api/environments.md): sandbox vs production, deposit rails, sandbox limitations (shipping addresses), separate credentials
-- [Endpoints](api/endpoints.md): users, KYC, cards, insufficient-balance semantics, error format
-- [Users](api/users.md): listing and looking up your users, their on-chain deposits (`GET /users/deposits`), KYC stages, enabling a user's invite link (`PUT /users/{userId}/invite`)
+- [Endpoints](api/endpoints.md): users, KYC, cards (cancelled and expired cards via `includeClosed` / `cardId` are planned for SANDBOX from 2026-12-08), insufficient-balance semantics, error format
+- [Users](api/users.md): listing and looking up your users, their on-chain deposits with the USD conversion, deposit fee and credited amount (`GET /users/deposits`), KYC stages, enabling a user's invite link (`PUT /users/{userId}/invite`)
 - [Partner Pool](api/pool.md): balance, deposit address, top-up transfers, ledger, source-IP allowlist
 - [Referral Codes](api/referral-codes.md): referral codes and sign-up links
 - [Idempotency](api/idempotency.md): Idempotency-Key semantics
-- [Webhooks](api/webhooks.md): events, signature verification, retries
+- [Webhooks](api/webhooks.md): events (`card.closed` is planned for SANDBOX from 2026-12-08), signature verification, retries
 
 ## Reference
 

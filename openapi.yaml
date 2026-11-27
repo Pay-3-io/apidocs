@@ -538,6 +538,25 @@ info:
       - These six fields are the entire response. Card-platform internal identifiers, billing address, email, price lists and feature flags are not included.
       - Card type, status and last four digits are also available per user from `cards` in `GET /users/{userId}` (**Users**).
 
+    #### Cancelled and expired cards — planned (SANDBOX from 2026-12-08)
+
+    **Planned — available in SANDBOX from 2026-12-08.** Until then the request body is `{ userId }`, the fields below are not accepted, and the response is as described above.
+
+    Two optional body fields will let you read cards that can no longer be used: `{ userId, includeClosed?, cardId? }`.
+
+    - `includeClosed` (optional boolean): `true` appends the user's cards that can no longer be used (cancelled or expired) after the usable ones.
+    - `cardId` (optional string): returns only that card, **including a card that can no longer be used** (no `includeClosed` needed). An unknown `cardId` returns `200` with `data: []`. Use it to confirm a card's final state after a missed **`card.closed`** webhook.
+    - A value of the wrong type (for example `"includeClosed": "yes"`, `"cardId": 123` or `"cardId": ""`) returns `400`.
+    - **Without `includeClosed: true` or `cardId` the response is unchanged**: only usable cards are listed, with the six fields above.
+    - With either of them, every card also carries `closedAt`: `null` for a usable card, otherwise when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). A card that can no longer be used has `status` `cancelled` (stopped working before its expiry date — cancelled by the user, by support or by the card issuer) or `expired` (reached its expiry date) and `last4` / `currency` / `balance` set to `null`. The card's expiry date itself is never returned.
+
+    ```json
+    { "message": "Cards fetched successfully", "data": [
+      { "id": "cee34fdd-51cc-49bd-b71a-d6bc0653bb34", "cardType": "virtual", "status": "active", "last4": "9924", "currency": "USD", "balance": "2.60", "closedAt": null },
+      { "id": "5b1e0c7a-8d2f-4f61-9a3e-7c4d2b9e1f08", "cardType": "physical", "status": "cancelled", "last4": null, "currency": null, "balance": null, "closedAt": "2026-11-20T03:14:15.000Z" }
+    ], "code": 0 }
+    ```
+
     ### POST /card/fetch_card_details
 
     - body: `{ userId, cardId }`
@@ -729,7 +748,7 @@ info:
     | `referralCode` | The referral code fixed at sign-up. `null` for users created through `POST /users/register` without one |
     | `kycStatus` | Overall status. Same vocabulary and same evaluation as `GET /users/{userId}` (see **kycStatus and kyc**) |
     | `kyc` | Per-stage status `{ identity: { status }, cardIssuer: { status } }` (same as above) |
-    | `cardStatus` | Summary of card issuance: `issued` or `not_issued` |
+    | `cardStatus` | Summary of card issuance: `issued` (at least one card that has not been cancelled or expired), `closed` (cards were issued, but none of them can be used any more — *planned: SANDBOX from 2026-12-08; until then such users are reported as `not_issued` or `issued`*) or `not_issued` |
     | `inviteCode` | The user's own invite code, issued by Pay3 at sign-up (the code their invite link carries) |
     | `invitedByUserId` | The user who invited them. `null` for users who signed up with a referral code directly, or were created through `POST /users/register` |
     | `invitedByInviteCode` | The invite code of the user who invited them (the code they signed up with). Same value as in the **`user.registered`** webhook. `null` whenever `invitedByUserId` is `null` |
@@ -810,7 +829,13 @@ info:
             "chain": "TRON",
             "transactionHash": "0x3b6f...",
             "status": "Success",
-            "depositedAt": "2026-11-08T03:50:36.236Z"
+            "depositedAt": "2026-11-08T03:50:36.236Z",
+            "exchangeRate": "0.998573",
+            "usdAmount": "59.91",
+            "depositFeeRate": "0.01",
+            "depositFee": "0.59",
+            "creditedAmount": "59.32",
+            "creditedAt": "2026-11-08T03:50:41.000Z"
           }
         ],
         "total": 1,
@@ -830,15 +855,21 @@ info:
     | `email` | The user's email address, or `null` |
     | `name` | First name and last name joined with a space, or `null` when neither is set |
     | `referralCode` | The user's referral code, same value as `referralCode` in `GET /users/list`. `null` for users created through `POST /users/register` without one |
-    | `amount` | Deposited amount as recorded on-chain, as a string (not rounded or reformatted) |
-    | `fee` | The fee recorded with the on-chain transaction, as a string (not rounded or reformatted), or `null` |
+    | `amount` | On-chain amount received, before any fee, as a string (not rounded or reformatted) |
+    | `fee` | The network-side fee reported by the card platform (normally `0`), as a string (not rounded or reformatted), or `null`. The partner deposit fee is `depositFee` |
     | `currency` | Token, e.g. `USDT`, `USDC` |
     | `chain` | Network, e.g. `TRON`, `ETH` |
     | `transactionHash` | On-chain transaction hash, or `null` when not recorded |
     | `status` | Deposit status as recorded by the card platform (e.g. `Success` once credited). Deposits still in progress are included with their current status |
     | `depositedAt` | When the deposit was recorded (ISO 8601, UTC). `null` if the record carries no readable time |
+    | `exchangeRate` | Rate used to convert the token into USD, as a string (not rounded, e.g. `"0.998573"`) |
+    | `usdAmount` | USD value of the deposit after conversion, as a string with 2 decimals (e.g. `"1000.57"`) |
+    | `depositFeeRate` | Partner deposit fee rate that applied, as a decimal fraction string (`"0.01"` is 1%; `"0"` when no fee applied) |
+    | `depositFee` | Partner deposit fee taken from this deposit in USD, as a string with 2 decimals (`"0.00"` when no fee applied) |
+    | `creditedAmount` | Amount added to the user's card balance in USD, as a string with 2 decimals: `usdAmount − depositFee` |
+    | `creditedAt` | When the amount was credited to the user's card balance (ISO 8601, UTC) |
 
-    - **Fees collected by Pay3 are not included.** `amount` and `fee` are the on-chain values as recorded for the transaction; Pay3's deposit fee (the fee rate set on your referral codes) is not deducted from or added to them here.
+    - **Conversion and partner deposit fee.** `amount` and `fee` are the on-chain values as recorded for the transaction; the partner deposit fee (the rate set on your referral codes) is in `depositFee`, and `creditedAmount = usdAmount − depositFee` is what reached the user's card balance. `exchangeRate`, `usdAmount`, `depositFeeRate`, `depositFee`, `creditedAmount` and `creditedAt` are all `null` until crediting to the card balance is confirmed (deposits still in progress, or credited but not yet confirmed). When several deposits are credited in one go, `usdAmount` and `depositFee` are split across them in proportion to `amount`, and each sum matches the total that was converted and charged.
     - The sender address, the deposit address and internal account identifiers are not returned.
     - A deposit is listed only when it can be tied to exactly one user. Deposits to an account that is shared by more than one user record are left out rather than attributed to a possibly wrong user.
 
@@ -867,6 +898,8 @@ info:
       -H "Authorization: Bearer $ACCESS_TOKEN"
     ```
 
+    - `includeClosed` (optional query parameter; *planned: SANDBOX from 2026-12-08*): `true` also lists cards that can no longer be used (see **cards**). `false` or omitted returns the default response. Any other value returns `400`.
+
     - 200:
       ```json
       {
@@ -886,6 +919,7 @@ info:
       - A user with no cards returns `"cards": []`, never `null`.
       - Card number, CVV, BIN, billing address, name and email are not included.
       - `inviteCode`, `invitedByUserId`, `invitedByInviteCode` and `inviteEnabled` mean the same as in **`GET /users/list`**.
+    - 400: `includeClosed` is not `true` or `false` (*planned, with `includeClosed`*).
     - 403: missing scope.
     - 404: the user id is not attributed to you, or does not exist.
     - 502: card issuance status could not be retrieved. This is distinct from "no cards" — retry rather than treating it as an empty list.
@@ -943,9 +977,11 @@ info:
     | `physical` | `shipped` | Shipped; unusable until it reaches the cardholder |
     | `physical` | `activated` | Activated and usable |
     | either | `frozen` | Temporarily suspended, by the user or by support |
+    | either | `cancelled` | *Planned: SANDBOX from 2026-12-08.* No longer usable: stopped working before its expiry date — cancelled by the user, by support or by the card issuer. Listed only with `includeClosed=true` |
+    | either | `expired` | *Planned: SANDBOX from 2026-12-08.* No longer usable: reached its expiry date. Listed only with `includeClosed=true` |
 
     - `frozen` takes precedence over the form-factor state: an activated physical card that is locked also reports `frozen`.
-    - Cancelled and deactivated cards are not listed.
+    - Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *Planned (SANDBOX from 2026-12-08):* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the **`card.closed`** webhook.
 
     ## PUT /users/{userId}/invite
 
@@ -1087,6 +1123,11 @@ info:
     - `202`: `{ "transferId": "pt_...", "status": "pending" }`
 
     Completion is not returned synchronously. Observe it through the `pool.transfer.completed` / `pool.transfer.failed` webhooks (**Webhooks**) or `GET /pool/transfer/{transferId}`.
+
+    An instruction normally settles within a few seconds. If it stays `pending` for longer, Pay3 is confirming the movement with the card platform and will settle or fail it; the amount stays reserved in `pendingTransfers` meanwhile and no funds are lost. While an instruction is `pending`:
+
+    - Do not send a new instruction for the same charge with a different `Idempotency-Key` — that is a second charge. Re-sending the same key is safe and returns the existing instruction.
+    - If it is still `pending` after 30 minutes, contact Pay3 with the `transferId`.
 
     Re-sending the same `Idempotency-Key` creates only one instruction. The same key with a different amount or user returns `409`, so the result of a `$300` instruction is never returned for a `$3000` request. See **Idempotency**.
 
@@ -1451,6 +1492,7 @@ info:
 
     - **The rate a user pays is decided in this order:** the rate of the code the user signed up with, then your client's default rate. The standard Pay3 rate is never used for your users. `"0"` on a code means no fee for its users, even when your default is higher.
     - **Changing a code's rate applies to all of its users at once**, from their next deposit. Deposits already received are not affected.
+    - The fee taken from each deposit is in **`GET /users/deposits`** (`depositFee`, with `depositFeeRate`, `usdAmount` and `creditedAmount`).
     - It applies only to deposits users make from their own wallet. Charges from your pool to a user (`POST /pool/transfer`) are free, and the fee on deposits to your pool is separate (see **Pool**).
     - A rate above `0.05` or with more than 5 decimal places returns `400` and nothing is saved.
 
@@ -1579,7 +1621,7 @@ info:
     |---|---|---|---|---|---|---|
     | Wait since the previous failure | 30 s | 60 s | 2 min | 4 min | 8 min | 16 min |
 
-    The wait is 30 seconds × 2^(retry − 1), capped at 1 hour. After 6 failed retries the delivery is marked `failed` — at most 7 attempts including the first. Recover anything you missed from the API (`GET /pool/ledger`, `GET /pool/transfers`, `GET /users/list`).
+    The wait is 30 seconds × 2^(retry − 1), capped at 1 hour. After 6 failed retries the delivery is marked `failed` — at most 7 attempts including the first. Recover anything you missed from the API (`GET /pool/ledger`, `GET /pool/transfers`, `GET /users/list`; and, once `card.closed` is available, `POST /card/fetch_cards` with `cardId`).
 
     Process deliveries idempotently, de-duplicating on the body's `id` (equal to `X-Pay3-Delivery`). A retry arrives with the same `id` and the same bytes. `created_at` is the time the underlying state changed, fixed at first dispatch, so it does not change on retry.
 
@@ -1602,6 +1644,7 @@ info:
     | `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
     | `card.issued` | A virtual card is issued | `userId, cardId, cardType, issuedAt` |
     | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
+    | `card.closed` | *Planned (SANDBOX from 2026-12-08).* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
     | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
     | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
     | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt` |
@@ -1628,6 +1671,23 @@ info:
     ```
 
     **`card.activated`** applies to physical cards only, so `cardType` is always `physical`. It fires on successful activation and not on re-activation. Virtual cards are usable as soon as they are issued and emit `card.issued` only.
+
+    ### card.closed — planned (SANDBOX from 2026-12-08)
+
+    **Planned — available in SANDBOX from 2026-12-08.** The event is not sent yet.
+
+    **`card.closed`** is sent once per card when it can no longer be used. `status` is the same value that `cards[].status` returns for that card in `GET /users/{userId}` and `POST /card/fetch_cards`:
+
+    | `status` | Meaning |
+    |---|---|
+    | `cancelled` | The card stopped working before its expiry date — cancelled by the user, by support, or by the card issuer |
+    | `expired` | The card reached its expiry date |
+
+    A card deleted through Pay3 is reported immediately. A change made on the card platform's side is reported as soon as Pay3 is notified, and in any case within 24 hours through the daily sync. `closedAt` is when Pay3 first learned the card was unusable. The card's expiry date itself is never returned. If you miss the event, `POST /card/fetch_cards` with `cardId` returns the card's final state even after it has left the default list. If you subscribe to selected events only, add `card.closed` under Developer → Webhooks in the console; it is included automatically when all events are selected.
+
+    ```json
+    { "userId": "<uuid>", "cardId": "<uuid>", "cardType": "physical", "status": "expired", "closedAt": "2031-10-31T18:30:12.000Z" }
+    ```
 
     **`pool.deposit.credited`** is not tied to a user, so there is no `data.userId`. `referenceId` is `<chain>:<transactionHash>`, the same value as `referenceId` on the `deposit` row in `GET /pool/ledger` (**Partner Pool**). `available` is the pool balance immediately after the credit.
 
@@ -2051,7 +2111,12 @@ paths:
                           $ref: "#/components/schemas/KycStages"
                         cardStatus:
                           type: string
-                          enum: [issued, not_issued]
+                          enum: [issued, closed, not_issued]
+                          description: |
+                            `issued` = at least one card that has not been cancelled or expired.
+                            `closed` = cards were issued, but none of them can be used any more
+                            (Planned — available in SANDBOX from 2026-12-08; until then not returned).
+                            `not_issued` = no card has been issued.
                           example: issued
                         inviteCode:
                           type: string
@@ -2125,9 +2190,13 @@ paths:
         Unlike `GET /users/list`, the page is returned as `items` with `total` /
         `limit` / `offset` at the top level (no `paging` object).
 
-        - **Fees collected by Pay3 are not included.** `amount` and `fee` are the
-          on-chain values as recorded for the transaction; Pay3's deposit fee (the
-          fee rate set on your referral codes) is not deducted from or added to them here.
+        - `amount` and `fee` are the on-chain values as recorded for the transaction.
+          The partner deposit fee (the rate set on your referral codes) is in
+          `depositFee`, and `creditedAmount = usdAmount − depositFee` is what reached
+          the user's card balance. These conversion fields are `null` until crediting
+          is confirmed. When several deposits are credited in one go, `usdAmount` and
+          `depositFee` are split across them in proportion to `amount`, and each sum
+          matches the total that was converted and charged.
         - The sender address, the deposit address and internal account identifiers
           are not returned.
         - **Shared accounts are omitted.** A deposit is listed only when it can be
@@ -2283,6 +2352,17 @@ paths:
           schema:
             type: string
           description: Pay3 user id (currently a UUID). Delivered by the `user.registered` webhook.
+        - name: includeClosed
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["true", "false"]
+          description: |
+            Planned — available in SANDBOX from 2026-12-08.
+            `true` also lists cards that can no longer be used (`cancelled` / `expired`), after the
+            usable ones, and adds `closedAt` to every card. Omitted or `false` returns the default
+            response unchanged. Any other value returns `400`.
       security:
         - bearerAuth: []
       responses:
@@ -2307,7 +2387,9 @@ paths:
                     $ref: "#/components/schemas/KycStages"
                   cards:
                     type: array
-                    description: Empty array when the user has no card.
+                    description: |
+                      Empty array when the user has no card. Cards that can no longer be used are
+                      listed only with `includeClosed=true`.
                     items:
                       type: object
                       required: [cardType, status]
@@ -2319,8 +2401,20 @@ paths:
                           example: virtual
                         status:
                           type: string
-                          enum: [active, issued, shipped, activated, frozen]
+                          enum: [active, issued, shipped, activated, frozen, cancelled, expired]
+                          description: |
+                            `cancelled` = stopped working before its expiry date (cancelled by the user,
+                            by support or by the card issuer). `expired` = reached its expiry date.
+                            Both appear only with `includeClosed=true`. Planned — available in SANDBOX from 2026-12-08.
                           example: active
+                        closedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                          description: |
+                            Present only with `includeClosed=true`. `null` for a usable card; otherwise
+                            when Pay3 first learned the card was unusable (`null` if that is not known).
+                          example: null
                   inviteCode:
                     type: string
                     nullable: true
@@ -2354,6 +2448,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: Insufficient scope (`users:status` required)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "`includeClosed` is not `true` or `false`"
           content:
             application/json:
               schema:
@@ -3182,7 +3282,11 @@ paths:
     post:
       operationId: fetchCards
       summary: Fetch all cards for a user
-      description: Returns a list of virtual cards associated with the given user.
+      description: >
+        Returns a list of virtual cards associated with the given user.
+        `includeClosed` and `cardId` are planned (available in SANDBOX from 2026-12-08).
+        Without `includeClosed: true` or `cardId` the response is unchanged: only usable cards,
+        with the six fields below. With either of them every card also carries `closedAt`.
       tags:
         - Card Service
       requestBody:
@@ -3196,6 +3300,22 @@ paths:
                   type: string
                   format: uuid
                   example: "04610acd-01da-4d4d-982f-d12de7dac529"
+                includeClosed:
+                  type: boolean
+                  description: >
+                    Planned — available in SANDBOX from 2026-12-08.
+                    `true` appends the user's cards that can no longer be used (`cancelled` / `expired`)
+                    after the usable ones. A value that is not a boolean returns `400`.
+                  example: true
+                cardId:
+                  type: string
+                  description: >
+                    Planned — available in SANDBOX from 2026-12-08.
+                    Returns only this card, including a card that can no longer be used (no
+                    `includeClosed` needed). An unknown id returns `200` with `data: []`. A value that
+                    is not a non-empty string returns `400`. Use it to confirm a card's final state
+                    after a missed `card.closed` webhook.
+                  example: "cee34fdd-51cc-49bd-b71a-d6bc0653bb34"
       responses:
         "200":
           description: Cards fetched successfully
@@ -3213,7 +3333,8 @@ paths:
                   data:
                     type: array
                     description: >
-                      Whitelisted card summaries. These six fields are the entire response —
+                      Whitelisted card summaries. These six fields (plus `closedAt` when the planned
+                      `includeClosed` or `cardId` is given) are the entire response —
                       the card platform's raw payload, internal identifiers (account/budget/
                       cardholder/balance ids), billing address, email, and pricing/feature
                       flags are never passed through.
@@ -3231,11 +3352,16 @@ paths:
                           example: virtual
                         status:
                           type: string
-                          enum: [active, issued, shipped, activated, frozen]
+                          enum: [active, issued, shipped, activated, frozen, cancelled, expired]
+                          description: >
+                            `cancelled` = stopped working before its expiry date (cancelled by the user,
+                            by support or by the card issuer). `expired` = reached its expiry date.
+                            Both appear only with `includeClosed` or `cardId`. Planned — available in SANDBOX from 2026-12-08.
                           example: active
                         last4:
                           type: string
-                          description: Last four digits of the card number.
+                          nullable: true
+                          description: Last four digits of the card number. `null` for a card that can no longer be used.
                           example: "9924"
                         currency:
                           type: string
@@ -3249,6 +3375,15 @@ paths:
                             other money field). `null` when unavailable — it is never rounded
                             to "0.00", so a zero balance stays distinguishable from a missing one.
                           example: "2.60"
+                        closedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                          description: >
+                            Present only with `includeClosed` or `cardId`. `null` for a usable card;
+                            otherwise when Pay3 first learned the card was unusable (`null` if that is
+                            not known). The card's expiry date itself is never returned.
+                          example: null
                 example:
                   message: "Cards fetched successfully"
                   code: 0
@@ -4753,11 +4888,47 @@ components:
           type: integer
           nullable: true
           description: Total rows matching the filters, before `limit` is applied.
+    CardClosedWebhookData:
+      type: object
+      description: >
+        Planned — available in SANDBOX from 2026-12-08.
+        `data` of the `card.closed` webhook, sent once per card when it can no longer be used.
+        `status` is the same value as `cards[].status` for that card. A card deleted through Pay3 is
+        reported immediately; a change on the card platform's side as soon as Pay3 is notified, and
+        within 24 hours through the daily sync. The card's expiry date is never returned.
+      required: [userId, cardId, cardType, status, closedAt]
+      additionalProperties: false
+      properties:
+        userId:
+          type: string
+          format: uuid
+        cardId:
+          type: string
+          format: uuid
+        cardType:
+          type: string
+          enum: [virtual, physical]
+        status:
+          type: string
+          enum: [cancelled, expired]
+          description: >
+            `cancelled` = stopped working before its expiry date (cancelled by the user, by support or
+            by the card issuer). `expired` = reached its expiry date.
+        closedAt:
+          type: string
+          format: date-time
+          description: When Pay3 first learned the card was unusable.
+      example:
+        userId: "a8b70aa0-5b6f-481d-b9d2-2617b9e4f5b7"
+        cardId: "cee34fdd-51cc-49bd-b71a-d6bc0653bb34"
+        cardType: physical
+        status: expired
+        closedAt: "2031-10-31T18:30:12.000Z"
     UserDeposit:
       type: object
       description: One on-chain deposit by one of your users (`GET /users/deposits`).
       additionalProperties: false
-      required: [id, userId, email, name, referralCode, amount, fee, currency, chain, transactionHash, status, depositedAt]
+      required: [id, userId, email, name, referralCode, amount, fee, currency, chain, transactionHash, status, depositedAt, exchangeRate, usdAmount, depositFeeRate, depositFee, creditedAmount, creditedAt]
       properties:
         id:
           type: string
@@ -4789,15 +4960,15 @@ components:
           type: string
           nullable: true
           description: |
-            Deposited amount as recorded on-chain, as a string (not rounded or reformatted).
-            Pay3's deposit fee is not deducted. `null` only if the record carries no amount.
+            On-chain amount received, before any fee, as a string (not rounded or reformatted).
+            `null` only if the record carries no amount.
           example: "60.000000"
         fee:
           type: string
           nullable: true
           description: |
-            The fee recorded with the on-chain transaction, as a string (not rounded or
-            reformatted). This is not Pay3's deposit fee.
+            The network-side fee reported by the card platform (normally `0`), as a string
+            (not rounded or reformatted). The partner deposit fee is `depositFee`.
           example: "0"
         currency:
           type: string
@@ -4827,6 +4998,48 @@ components:
           nullable: true
           description: When the deposit was recorded (ISO 8601, UTC). `null` if the record carries no readable time.
           example: "2026-11-08T03:50:36.236Z"
+        exchangeRate:
+          type: string
+          nullable: true
+          description: |
+            Rate used to convert the token into USD, as a string (not rounded).
+            `null` until crediting to the card balance is confirmed.
+          example: "0.998573"
+        usdAmount:
+          type: string
+          nullable: true
+          description: |
+            USD value of the deposit after conversion, with 2 decimals. When several deposits
+            are credited in one go, the converted total is split in proportion to `amount`.
+            `null` until crediting is confirmed.
+          example: "1000.57"
+        depositFeeRate:
+          type: string
+          nullable: true
+          description: |
+            Partner deposit fee rate that applied, as a decimal fraction (`"0.01"` is 1%,
+            `"0"` when no fee applied). `null` until crediting is confirmed.
+          example: "0.01"
+        depositFee:
+          type: string
+          nullable: true
+          description: |
+            Partner deposit fee taken from this deposit in USD, with 2 decimals (`"0.00"`
+            when no fee applied). `null` until crediting is confirmed.
+          example: "10.00"
+        creditedAmount:
+          type: string
+          nullable: true
+          description: |
+            Amount added to the user's card balance in USD, with 2 decimals:
+            `usdAmount − depositFee`. `null` until crediting is confirmed.
+          example: "990.57"
+        creditedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the amount was credited to the user's card balance (ISO 8601, UTC). `null` until crediting is confirmed.
+          example: "2026-11-25T12:49:42.000Z"
     ErrorResponse:
       type: object
       properties:

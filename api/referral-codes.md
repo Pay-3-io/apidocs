@@ -160,6 +160,7 @@ Set a deposit fee rate on a code to charge the users who signed up with it a dif
 
 - **The rate a user pays is decided in this order:** the rate of the code the user signed up with, then your client's default rate. The standard Pay3 rate is never used for your users. `"0"` on a code means no fee for its users, even when your default is higher.
 - **Changing a code's rate applies to all of its users at once**, from their next deposit. Deposits already received are not affected.
+- The fee taken from each deposit is in [`GET /users/deposits`](users.md#get-usersdeposits) (`depositFee`, with `depositFeeRate`, `usdAmount` and `creditedAmount`).
 - It applies only to deposits users make from their own wallet. Charges from your pool to a user (`POST /pool/transfer`) are free, and the fee on deposits to your pool is separate (see [Pool](pool.md)).
 - A rate above `0.05` or with more than 5 decimal places returns `400` and nothing is saved.
 
