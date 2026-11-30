@@ -256,6 +256,7 @@ info:
     | `400` | `{ "message": "Invalid JSON body", "code": 400 }` | The body could not be parsed as JSON. Input errors are never reported as `500`. |
     | `400` | `{ "message": "Client ID or name is required", "code": 400 }` | `clientId` was absent. |
     | `401` | `{ "message": "Invalid client credentials", "code": 401 }` | The `clientId` / `clientSecret` pair was not accepted. |
+    | `429` | `{ "message": "Too many requests", "code": 429 }` | More than 30 token requests from one source IP within 10 minutes (successful requests count too). Tokens are valid for an hour — reuse them instead of requesting one per call. |
     | `500` | `{ "message": "Failed to resolve client", "code": 500 }` or `{ "message": "Failed to issue access token", "code": 500 }` | A Pay3-side fault. Retry the request unchanged. |
 
     An unknown `clientId` and a mismatched `clientSecret` return the same `401`. When troubleshooting, check both values: `clientId` must be the client ID (`client_…`), not a display name, and the API key prefix (`test` / `live`) must match the environment you are calling.
@@ -341,7 +342,9 @@ info:
 
     Every data-plane endpoint of the Pay3 External API.
 
-    All requests require `Authorization: Bearer <accessToken>`. Successful responses have the shape `{ message, data, code }` with `code: 0`; errors return `{ message, code }` with the matching HTTP status.
+    All requests require `Authorization: Bearer <accessToken>`. Successful responses of `/users/register`, `/kyc/*` and `/card/*` have the shape `{ message, data, code }` with `code: 0` (`GET /card/catalog`, `/users/list`, `/users/deposits`, `/users/{userId}`, `/pool/*` and `/referral-codes*` return their own shapes, documented with each endpoint); errors return `{ message, code }` with the matching HTTP status.
+
+    Every endpoint can also return `429 { "message": "Rate limit exceeded", "code": 429 }` when your client exceeds its request rate; that response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Window` and `Retry-After` headers. `403 { "message": "Client is not active", "code": 403 }` means the client has been suspended.
 
     | Environment | Base URL |
     |---|---|
@@ -379,8 +382,10 @@ info:
       | Body is not parseable JSON (empty body, trailing comma, missing brace) | `{ "message": "Invalid JSON body", "code": 400 }` |
       | `signup_type` is not `EMAIL` / `PHONE` / `TELEGRAM` | `{ "message": "Unsupported signup_type", "code": 400 }` |
       | `signup_type_id` missing or empty | `{ "message": "User data missing", "code": 400 }` |
-      | `referral_code` malformed, or not issued by your client | `{ "message": "referral_code is unknown or disabled", "code": 400 }` |
+      | `referral_code` not issued by your client, or disabled | `{ "message": "referral_code is unknown or disabled", "code": 400 }` |
+      | `referral_code` malformed (not 3–64 letters, digits, hyphen or underscore) | `{ "message": "Invalid referral_code", "code": 400 }` |
 
+    - 502: Pay3's user service could not be reached (`{ "message": "auth-service request failed: …", "code": 502 }`). No user is created; retry as-is.
     - 409: the `signup_type_id` already belongs to a user **outside your client** (`{ "message": "This signup_type_id is already registered outside your account", "code": 409 }`). The body carries `message` and `code` only — no `userId`, no name. Retrying does not change the outcome.
 
     ### GET /users?id=&lt;userId&gt;
@@ -514,10 +519,10 @@ info:
     | BIN | Brand / name | Form factor |
     |---|---|---|
     | `537100` | Mastercard / Virtual Card | virtual (default when `bin` is omitted) |
-    | `45492418` | Visa / Pay3 Card | virtual |
+    | `45492418` | Visa / Pay3 Card | virtual, physical |
     | `49387519` | Visa / White Card | physical |
 
-    Each BIN supports specific form factors, so a `bin` / `type` combination the catalog does not allow returns 400 (never 500). Production values are provided separately.
+    Which of these a given client can issue is set per client; `GET /card/catalog` returns exactly the BIN / type pairs available to you, and a BIN outside that set returns 403 `This card is not available for your account`. Each BIN supports specific form factors, so a `bin` / `type` combination the catalog does not allow returns 400 (never 500). Production values are provided separately.
 
     ### POST /card/issuance_events
 
@@ -618,7 +623,7 @@ info:
     - `GET /pool/transfer/{transferId}` / `GET /pool/transfers` (`status` / `userId` / `from` / `to` / `limit` / `offset`)
     - `GET /pool/ledger` (`type` / `from` / `to` / `limit` / `offset`)
 
-    The list endpoints (`/pool/transfers`, `/pool/ledger`, `/users/list`, `/users/deposits`, `GET /referral-codes`, `GET /referral-codes/stats`) accept **a fixed set of parameter names and reject anything else with 400**, so a misspelling never comes back as an unfiltered `200` (see **Query parameter validation**).
+    The list endpoints (`/pool/transfers`, `/pool/ledger`, `/users/list`, `/users/deposits`, `GET /referral-codes`, `GET /referral-codes/stats`) accept **a fixed set of parameter names and reject anything else with 400**, so a misspelling never comes back as an unfiltered `200` (see **Query parameters**).
 
     `from` and `to` filter on `createdAt`. **A date-only value is interpreted in UTC and `to` covers the whole day**, so a single day is `?from=2026-09-15&to=2026-09-15` (see **Date boundaries**).
 
@@ -637,7 +642,7 @@ info:
     List your users, their on-chain deposits, and their KYC and card issuance status. → ****Users****
 
     - `GET /users/list` (scope `users:status`; accepts only `limit` 1–200, `offset`, `referralCode` and `kycStatus`)
-    - `GET /users/deposits` (scope `users:status`; on-chain deposits by your users, newest first; accepts only `limit` 1–200, `offset`, `from`, `to`, `referralCode` and `userId`. Returns `{ items, total, limit, offset }`. Fees collected by Pay3 are not included — `amount` / `fee` are the on-chain values as recorded)
+    - `GET /users/deposits` (scope `users:deposits`; on-chain deposits by your users, newest first; accepts only `limit` 1–200, `offset`, `from`, `to`, `referralCode` and `userId`. Returns `{ items, total, limit, offset }`. Fees collected by Pay3 are not included — `amount` / `fee` are the on-chain values as recorded)
     - `GET /users/{userId}` (scope `users:status`; unattributed and non-existent ids both return 404)
     - `PUT /users/{userId}/invite` (scope `users:invite`, satisfied by `users:write`; enables or disables the user's invite link)
 
@@ -765,7 +770,7 @@ info:
 
     - Ordering is fixed: newest `registeredAt` first, ties broken by `userId`. Because the order is fixed, advancing `offset` neither skips nor repeats rows.
     - `paging.total` is the number of users attributed to you that match the filters below, before `limit` is applied.
-    - `limit`, `offset`, `referralCode` and `kycStatus` are **the only accepted parameters**, and names are case-sensitive. Any other name (including a misspelling such as `?userid=`) returns `400`, with the accepted names listed in the body; an unrecognised filter is never silently dropped and returned as an unfiltered `200` (see **Query parameter validation**).
+    - `limit`, `offset`, `referralCode` and `kycStatus` are **the only accepted parameters**, and names are case-sensitive. Any other name (including a misspelling such as `?userid=`) returns `400`, with the accepted names listed in the body; an unrecognised filter is never silently dropped and returned as an unfiltered `200` (see **Query parameters**).
     - Sort options and CSV export are not currently offered.
 
     ### Filters
@@ -1086,7 +1091,7 @@ info:
     `?currency=USD` is optional; a pool holds a single currency today, so the response is identical either way, but sending it keeps your code unchanged if pools become multi-currency. A value that is not a three-letter currency code returns `400`; a currency other than the pool's returns `404`, the same response as "no pool".
 
     - `404` — no pool account has been opened yet.
-    - `400` — any other query parameter. This endpoint takes none and always returns the current balance. For a balance at a past point in time, follow `balanceAfter` in `GET /pool/ledger`.
+    - `400` — any other query parameter. `currency` is the only one accepted; the endpoint always returns the current balance. For a balance at a past point in time, follow `balanceAfter` in `GET /pool/ledger`.
 
     ## GET /pool/deposit_address
 
@@ -1121,7 +1126,7 @@ info:
     Creates a charge instruction. The `Idempotency-Key` header is required.
 
     - Headers: `Idempotency-Key: <unique>`
-    - Body: `{ "userId": "<uuid>", "amount": "300.00" }`, where `amount` is a string with at most two decimals
+    - Body: `{ "userId": "<uuid>", "amount": "300.00" }`, where `amount` is a string with at most two decimals (a JSON number is also accepted)
     - `202`: `{ "transferId": "pt_...", "status": "pending" }`
 
     Completion is not returned synchronously. Observe it through the `pool.transfer.completed` / `pool.transfer.failed` webhooks (**Webhooks**) or `GET /pool/transfer/{transferId}`.
@@ -1193,7 +1198,7 @@ info:
     List of instructions, newest `createdAt` first.
 
     - Query: `status`, `userId`, `from`, `to`, `limit`, `offset` — see **Query parameters**
-    - `200`: `{ "data": [ ...same shape as GET /pool/transfer... ], "paging": { limit, offset, total } }`
+    - `200`: `{ "data": [ ...same shape as GET /pool/transfer, without `currency`... ], "paging": { limit, offset, total } }`
 
     `userId` accepts only a uuid, the same value as `userId` in `GET /users/list`. A well-formed uuid that is not attributed to you returns `200` with `"total": 0`.
 
@@ -1293,7 +1298,7 @@ info:
     | `GET /users/deposits` | `limit`, `offset`, `from`, `to`, `referralCode`, `userId` (`from` / `to` apply to `depositedAt`, both inclusive) |
     | `GET /referral-codes` | (none; always returns all codes) |
     | `GET /referral-codes/stats` | `from`, `to` (same date boundaries as below) |
-    | `GET /pool/balance` | (none; always returns the current balance) |
+    | `GET /pool/balance` | `currency` (optional; always returns the current balance) |
     | `GET /pool/deposit_address` | (none; always returns every registered address) |
 
     ### Date boundaries
@@ -1561,7 +1566,7 @@ info:
     | `POST /kyc/submit` |
     | `POST /pool/transfer` |
 
-    Requests without the header still work, but sending it on these operations is strongly recommended.
+    `POST /pool/transfer` **requires** the header (`400` without it). On the other endpoints a request without the header still works, but sending it is strongly recommended.
 
     See also: **Quickstart** · [openapi.yaml](openapi.yaml)
 
@@ -1644,12 +1649,12 @@ info:
     |---|---|---|
     | `user.registered` | A new user signs up through your referral link, or through the invite code of one of your users | `userId, email, name, partnerRefCode, registeredAt, inviteCode, invitedByUserId, invitedByInviteCode, inviteEnabled` |
     | `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
-    | `card.issued` | A virtual card is issued | `userId, cardId, cardType, issuedAt` |
+    | `card.issued` | A card is issued (`cardType` is `virtual` or `physical`) | `userId, cardId, cardType, issuedAt` |
     | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
     | `card.closed` | *Planned (SANDBOX from 2026-12-08).* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
     | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
     | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
-    | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt` |
+    | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt, settlementMode` |
     | `pool.transfer.failed` | A charge fails and the amount is returned | `transferId, userId, amount, reason, compensatedAt` |
 
     **`user.registered`** fires only for browser sign-ups carrying `?ref=`; `POST /users/register` does not emit it, because its response already returns `userId`. `partnerRefCode` is the same value that `GET /users/list` returns as `referralCode` for that user, so the two can be compared directly.
@@ -1776,7 +1781,7 @@ paths:
                 properties:
                   message:
                     type: string
-                    example: OAuth access token generated successfully
+                    example: Oauth access token generated successfully
                   accessToken:
                     type: string
                     example: "<access token>"
@@ -1802,6 +1807,15 @@ paths:
             existence oracle. Which side failed is recorded in Pay3's server-side logs only.
             Note `clientId` is the opaque client ID (`client_` + 32 hex) shown in the console; the display name still works for clients created before 2026-09-18. Passing the internal UUID also
             yields this `401`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: >
+            More than 30 token requests from one source IP within 10 minutes, successful ones
+            included (`{ "message": "Too many requests", "code": 429 }`). Tokens are valid for
+            an hour — reuse them.
           content:
             application/json:
               schema:
@@ -2660,6 +2674,8 @@ paths:
         - KYC Service
       security:
         - bearerAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
         required: true
         content:
@@ -2822,7 +2838,7 @@ paths:
 
   /card/application:
     post:
-      operationId: updateCardApplication
+      operationId: fetchCardApplication
       summary: Fetch card application
       description: Retrieves the card application details for a given user.
       tags:
@@ -3107,9 +3123,11 @@ paths:
     post:
       operationId: issueCard
       summary: Issue new card
-      description: Issues a new virtual card for a given user.
+      description: Issues a new virtual or physical card for a given user.
       tags:
         - Card Service
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
         required: true
         content:
@@ -3954,9 +3972,9 @@ paths:
 
         All amounts are fixed 2-decimal **strings**.
 
-        **This endpoint takes no query parameters.** Any parameter returns `400`
-        (`Unknown query parameter "...". Accepted: (none)`) instead of being ignored —
-        a dropped `?to=` would otherwise read as "the balance as of that date".
+        **The only accepted query parameter is the optional `currency`** (three letters; a
+        currency other than the pool's returns `404`). Any other parameter returns `400`
+        instead of being ignored — a dropped `?to=` would otherwise read as "the balance as of that date".
         For a balance at a past point in time use `balanceAfter` in `GET /pool/ledger`.
       security:
         - bearerAuth: []
@@ -4063,6 +4081,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No pool account has been opened for this client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: No deposit address has been issued for this pool
           content:
@@ -4117,7 +4141,14 @@ paths:
                 properties:
                   transferId: { type: string, example: "pt_9f0c..." }
                   status: { type: string, enum: [pending] }
-                  amount: { type: string, example: "10.00" }
+        "400":
+          description: >
+            `Idempotency-Key` header missing, `userId` missing, or `amount` malformed.
+            Nothing is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "402":
           description: Insufficient pool balance (recorded as `rejected`; body carries `transferId`)
           content:
@@ -4131,13 +4162,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Same `Idempotency-Key` replayed with a different body
+          description: >
+            Same `Idempotency-Key` replayed with a different body, a request with that key is
+            still in progress, or no pool account is provisioned for this client
+            (`Pool account is not provisioned for this client`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "412":
           description: User KYC is not approved (recorded as `rejected`; body carries `transferId`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: >
+            Rate limit exceeded (`{ "message": "Rate limit exceeded", "code": 429 }`). Any endpoint
+            can return it; the response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`,
+            `X-RateLimit-Window` and `Retry-After`.
           content:
             application/json:
               schema:
@@ -4178,6 +4221,7 @@ paths:
                   transferId: { type: string }
                   userId: { type: string, nullable: true }
                   amount: { type: string, example: "10.00" }
+                  currency: { type: string, example: "USD" }
                   status: { type: string, enum: [pending, settled, failed, rejected] }
                   reason: { type: string, nullable: true }
                   settlementMode:
@@ -4690,7 +4734,8 @@ components:
       description: >
         Unique key (UUID recommended) to make a mutating request idempotent.
         Re-sending the same key replays the first result instead of executing
-        again. Strongly recommended on card/issue_card and kyc/submit.
+        again. Honoured by card/issue_card, kyc/submit and pool/transfer.
+        **Required on pool/transfer** (400 without it); strongly recommended on the others.
       schema:
         type: string
 

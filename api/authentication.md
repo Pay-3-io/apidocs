@@ -39,6 +39,7 @@ Errors from this endpoint use the same two-key shape as the rest of the API: `{ 
 | `400` | `{ "message": "Invalid JSON body", "code": 400 }` | The body could not be parsed as JSON. Input errors are never reported as `500`. |
 | `400` | `{ "message": "Client ID or name is required", "code": 400 }` | `clientId` was absent. |
 | `401` | `{ "message": "Invalid client credentials", "code": 401 }` | The `clientId` / `clientSecret` pair was not accepted. |
+| `429` | `{ "message": "Too many requests", "code": 429 }` | More than 30 token requests from one source IP within 10 minutes (successful requests count too). Tokens are valid for an hour — reuse them instead of requesting one per call. |
 | `500` | `{ "message": "Failed to resolve client", "code": 500 }` or `{ "message": "Failed to issue access token", "code": 500 }` | A Pay3-side fault. Retry the request unchanged. |
 
 An unknown `clientId` and a mismatched `clientSecret` return the same `401`. When troubleshooting, check both values: `clientId` must be the client ID (`client_…`), not a display name, and the API key prefix (`test` / `live`) must match the environment you are calling.

@@ -2,7 +2,9 @@
 
 Every data-plane endpoint of the Pay3 External API.
 
-All requests require `Authorization: Bearer <accessToken>`. Successful responses have the shape `{ message, data, code }` with `code: 0`; errors return `{ message, code }` with the matching HTTP status.
+All requests require `Authorization: Bearer <accessToken>`. Successful responses of `/users/register`, `/kyc/*` and `/card/*` have the shape `{ message, data, code }` with `code: 0` (`GET /card/catalog`, `/users/list`, `/users/deposits`, `/users/{userId}`, `/pool/*` and `/referral-codes*` return their own shapes, documented with each endpoint); errors return `{ message, code }` with the matching HTTP status.
+
+Every endpoint can also return `429 { "message": "Rate limit exceeded", "code": 429 }` when your client exceeds its request rate; that response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Window` and `Retry-After` headers. `403 { "message": "Client is not active", "code": 403 }` means the client has been suspended.
 
 | Environment | Base URL |
 |---|---|
@@ -40,8 +42,10 @@ Creates a user and attributes it to your client.
   | Body is not parseable JSON (empty body, trailing comma, missing brace) | `{ "message": "Invalid JSON body", "code": 400 }` |
   | `signup_type` is not `EMAIL` / `PHONE` / `TELEGRAM` | `{ "message": "Unsupported signup_type", "code": 400 }` |
   | `signup_type_id` missing or empty | `{ "message": "User data missing", "code": 400 }` |
-  | `referral_code` malformed, or not issued by your client | `{ "message": "referral_code is unknown or disabled", "code": 400 }` |
+  | `referral_code` not issued by your client, or disabled | `{ "message": "referral_code is unknown or disabled", "code": 400 }` |
+  | `referral_code` malformed (not 3–64 letters, digits, hyphen or underscore) | `{ "message": "Invalid referral_code", "code": 400 }` |
 
+- 502: Pay3's user service could not be reached (`{ "message": "auth-service request failed: …", "code": 502 }`). No user is created; retry as-is.
 - 409: the `signup_type_id` already belongs to a user **outside your client** (`{ "message": "This signup_type_id is already registered outside your account", "code": 409 }`). The body carries `message` and `code` only — no `userId`, no name. Retrying does not change the outcome.
 
 ### GET /users?id=&lt;userId&gt;
@@ -175,10 +179,10 @@ Accepted `bin` values come from the Pay3 card BIN catalog, which is fail-closed:
 | BIN | Brand / name | Form factor |
 |---|---|---|
 | `537100` | Mastercard / Virtual Card | virtual (default when `bin` is omitted) |
-| `45492418` | Visa / Pay3 Card | virtual |
+| `45492418` | Visa / Pay3 Card | virtual, physical |
 | `49387519` | Visa / White Card | physical |
 
-Each BIN supports specific form factors, so a `bin` / `type` combination the catalog does not allow returns 400 (never 500). Production values are provided separately.
+Which of these a given client can issue is set per client; `GET /card/catalog` returns exactly the BIN / type pairs available to you, and a BIN outside that set returns 403 `This card is not available for your account`. Each BIN supports specific form factors, so a `bin` / `type` combination the catalog does not allow returns 400 (never 500). Production values are provided separately.
 
 ### POST /card/issuance_events
 
@@ -279,7 +283,7 @@ Tops up user balances from a pool deposit: balance, transfer instructions and le
 - `GET /pool/transfer/{transferId}` / `GET /pool/transfers` (`status` / `userId` / `from` / `to` / `limit` / `offset`)
 - `GET /pool/ledger` (`type` / `from` / `to` / `limit` / `offset`)
 
-The list endpoints (`/pool/transfers`, `/pool/ledger`, `/users/list`, `/users/deposits`, `GET /referral-codes`, `GET /referral-codes/stats`) accept **a fixed set of parameter names and reject anything else with 400**, so a misspelling never comes back as an unfiltered `200` (see [Query parameter validation](pool.md#query-parameter-validation)).
+The list endpoints (`/pool/transfers`, `/pool/ledger`, `/users/list`, `/users/deposits`, `GET /referral-codes`, `GET /referral-codes/stats`) accept **a fixed set of parameter names and reject anything else with 400**, so a misspelling never comes back as an unfiltered `200` (see [Query parameters](pool.md#query-parameters)).
 
 `from` and `to` filter on `createdAt`. **A date-only value is interpreted in UTC and `to` covers the whole day**, so a single day is `?from=2026-09-15&to=2026-09-15` (see [Date boundaries](pool.md#date-boundaries)).
 
@@ -298,7 +302,7 @@ Register, enable, disable and delete referral codes, set their card prices and d
 List your users, their on-chain deposits, and their KYC and card issuance status. → **[Users](users.md)**
 
 - `GET /users/list` (scope `users:status`; accepts only `limit` 1–200, `offset`, `referralCode` and `kycStatus`)
-- `GET /users/deposits` (scope `users:status`; on-chain deposits by your users, newest first; accepts only `limit` 1–200, `offset`, `from`, `to`, `referralCode` and `userId`. Returns `{ items, total, limit, offset }`. Fees collected by Pay3 are not included — `amount` / `fee` are the on-chain values as recorded)
+- `GET /users/deposits` (scope `users:deposits`; on-chain deposits by your users, newest first; accepts only `limit` 1–200, `offset`, `from`, `to`, `referralCode` and `userId`. Returns `{ items, total, limit, offset }`. Fees collected by Pay3 are not included — `amount` / `fee` are the on-chain values as recorded)
 - `GET /users/{userId}` (scope `users:status`; unattributed and non-existent ids both return 404)
 - `PUT /users/{userId}/invite` (scope `users:invite`, satisfied by `users:write`; enables or disables the user's invite link)
 
