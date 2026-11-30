@@ -54,7 +54,7 @@ function verify(rawBody, signature, secret) {
 |---|---|---|---|---|---|---|
 | Wait since the previous failure | 30 s | 60 s | 2 min | 4 min | 8 min | 16 min |
 
-The wait is 30 seconds × 2^(retry − 1), capped at 1 hour. After 6 failed retries the delivery is marked `failed` — at most 7 attempts including the first. Recover anything you missed from the API (`GET /pool/ledger`, `GET /pool/transfers`, `GET /users/list`).
+The wait is 30 seconds × 2^(retry − 1), capped at 1 hour. After 6 failed retries the delivery is marked `failed` — at most 7 attempts including the first. Recover anything you missed from the API (`GET /pool/ledger`, `GET /pool/transfers`, `GET /users/list`; and, once `card.closed` is available, `POST /card/fetch_cards` with `cardId`).
 
 Process deliveries idempotently, de-duplicating on the body's `id` (equal to `X-Pay3-Delivery`). A retry arrives with the same `id` and the same bytes. `created_at` is the time the underlying state changed, fixed at first dispatch, so it does not change on retry.
 
@@ -77,6 +77,7 @@ Process deliveries idempotently, de-duplicating on the body's `id` (equal to `X-
 | `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
 | `card.issued` | A virtual card is issued | `userId, cardId, cardType, issuedAt` |
 | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
+| `card.closed` | *Planned (SANDBOX from 2026-12-08).* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
 | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
 | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
 | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt` |
@@ -103,6 +104,23 @@ A user who signs up with the invite code of one of your users (the code in that 
 ```
 
 **`card.activated`** applies to physical cards only, so `cardType` is always `physical`. It fires on successful activation and not on re-activation. Virtual cards are usable as soon as they are issued and emit `card.issued` only.
+
+### card.closed — planned (SANDBOX from 2026-12-08)
+
+**Planned — available in SANDBOX from 2026-12-08.** The event is not sent yet.
+
+**`card.closed`** is sent once per card when it can no longer be used. `status` is the same value that `cards[].status` returns for that card in `GET /users/{userId}` and `POST /card/fetch_cards`:
+
+| `status` | Meaning |
+|---|---|
+| `cancelled` | The card stopped working before its expiry date — cancelled by the user, by support, or by the card issuer |
+| `expired` | The card reached its expiry date |
+
+A card deleted through Pay3 is reported immediately. A change made on the card platform's side is reported as soon as Pay3 is notified, and in any case within 24 hours through the daily sync. `closedAt` is when Pay3 first learned the card was unusable. The card's expiry date itself is never returned. If you miss the event, `POST /card/fetch_cards` with `cardId` returns the card's final state even after it has left the default list. If you subscribe to selected events only, add `card.closed` under Developer → Webhooks in the console; it is included automatically when all events are selected.
+
+```json
+{ "userId": "<uuid>", "cardId": "<uuid>", "cardType": "physical", "status": "expired", "closedAt": "2031-10-31T18:30:12.000Z" }
+```
 
 **`pool.deposit.credited`** is not tied to a user, so there is no `data.userId`. `referenceId` is `<chain>:<transactionHash>`, the same value as `referenceId` on the `deposit` row in `GET /pool/ledger` ([Partner Pool](pool.md)). `available` is the pool balance immediately after the credit.
 

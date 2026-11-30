@@ -71,7 +71,7 @@ curl -s "$BASE_URL/users/list?limit=50&offset=0" \
 | `referralCode` | The referral code fixed at sign-up. `null` for users created through `POST /users/register` without one |
 | `kycStatus` | Overall status. Same vocabulary and same evaluation as `GET /users/{userId}` (see [kycStatus and kyc](#kycstatus-and-kyc)) |
 | `kyc` | Per-stage status `{ identity: { status }, cardIssuer: { status } }` (same as above) |
-| `cardStatus` | Summary of card issuance: `issued` or `not_issued` |
+| `cardStatus` | Summary of card issuance: `issued` (at least one card that has not been cancelled or expired), `closed` (cards were issued, but none of them can be used any more — *planned: SANDBOX from 2026-12-08; until then such users are reported as `not_issued` or `issued`*) or `not_issued` |
 | `inviteCode` | The user's own invite code, issued by Pay3 at sign-up (the code their invite link carries) |
 | `invitedByUserId` | The user who invited them. `null` for users who signed up with a referral code directly, or were created through `POST /users/register` |
 | `invitedByInviteCode` | The invite code of the user who invited them (the code they signed up with). Same value as in the [`user.registered`](webhooks.md) webhook. `null` whenever `invitedByUserId` is `null` |
@@ -152,7 +152,13 @@ curl -s "$BASE_URL/users/deposits?limit=50&offset=0" \
         "chain": "TRON",
         "transactionHash": "0x3b6f...",
         "status": "Success",
-        "depositedAt": "2026-11-08T03:50:36.236Z"
+        "depositedAt": "2026-11-08T03:50:36.236Z",
+        "exchangeRate": "0.998573",
+        "usdAmount": "59.91",
+        "depositFeeRate": "0.01",
+        "depositFee": "0.59",
+        "creditedAmount": "59.32",
+        "creditedAt": "2026-11-08T03:50:41.000Z"
       }
     ],
     "total": 1,
@@ -165,6 +171,8 @@ curl -s "$BASE_URL/users/deposits?limit=50&offset=0" \
 - 400: invalid `limit` / `offset` / `from` / `to` / `referralCode` / `userId`, `from` later than `to`, or an unaccepted parameter name. Body: `{ "message": ..., "code": 400 }`.
 - 403: `Insufficient scope: users:deposits required`. Clients holding `users:read` or `users:write` satisfy it automatically; `users:status` alone is not enough because this endpoint returns email and name, and clients with no scopes configured do not pass.
 
+> **`exchangeRate`, `usdAmount`, `depositFeeRate`, `depositFee`, `creditedAmount`, `creditedAt`: Available in SANDBOX. Production release to follow (date will be announced).** Until then the production response carries the first twelve fields only.
+
 | Field | Meaning |
 |---|---|
 | `id` | Pay3's id for the deposit record |
@@ -172,15 +180,21 @@ curl -s "$BASE_URL/users/deposits?limit=50&offset=0" \
 | `email` | The user's email address, or `null` |
 | `name` | First name and last name joined with a space, or `null` when neither is set |
 | `referralCode` | The user's referral code, same value as `referralCode` in `GET /users/list`. `null` for users created through `POST /users/register` without one |
-| `amount` | Deposited amount as recorded on-chain, as a string (not rounded or reformatted) |
-| `fee` | The fee recorded with the on-chain transaction, as a string (not rounded or reformatted), or `null` |
+| `amount` | On-chain amount received, before any fee, as a string (not rounded or reformatted) |
+| `fee` | The network-side fee reported by the card platform (normally `0`), as a string (not rounded or reformatted), or `null`. The partner deposit fee is `depositFee` |
 | `currency` | Token, e.g. `USDT`, `USDC` |
 | `chain` | Network, e.g. `TRON`, `ETH` |
 | `transactionHash` | On-chain transaction hash, or `null` when not recorded |
 | `status` | Deposit status as recorded by the card platform (e.g. `Success` once credited). Deposits still in progress are included with their current status |
 | `depositedAt` | When the deposit was recorded (ISO 8601, UTC). `null` if the record carries no readable time |
+| `exchangeRate` | Rate used to convert the token into USD, as a string (not rounded, e.g. `"0.998573"`) |
+| `usdAmount` | USD value of the deposit after conversion, as a string with 2 decimals (e.g. `"1000.57"`) |
+| `depositFeeRate` | Partner deposit fee rate that applied, as a decimal fraction string (`"0.01"` is 1%; `"0"` when no fee applied) |
+| `depositFee` | Partner deposit fee taken from this deposit in USD, as a string with 2 decimals (`"0.00"` when no fee applied) |
+| `creditedAmount` | Amount added to the user's card balance in USD, as a string with 2 decimals: `usdAmount − depositFee` |
+| `creditedAt` | When the amount was credited to the user's card balance (ISO 8601, UTC) |
 
-- **Fees collected by Pay3 are not included.** `amount` and `fee` are the on-chain values as recorded for the transaction; Pay3's deposit fee (the fee rate set on your referral codes) is not deducted from or added to them here.
+- **Conversion and partner deposit fee.** `amount` and `fee` are the on-chain values as recorded for the transaction; the partner deposit fee (the rate set on your referral codes) is in `depositFee`, and `creditedAmount = usdAmount − depositFee` is what reached the user's card balance. `exchangeRate`, `usdAmount`, `depositFeeRate`, `depositFee`, `creditedAmount` and `creditedAt` are all `null` until crediting to the card balance is confirmed (deposits still in progress, or credited but not yet confirmed). When several deposits are credited in one go, `usdAmount` and `depositFee` are split across them in proportion to `amount`, and each sum matches the total that was converted and charged.
 - The sender address, the deposit address and internal account identifiers are not returned.
 - A deposit is listed only when it can be tied to exactly one user. Deposits to an account that is shared by more than one user record are left out rather than attributed to a possibly wrong user.
 
@@ -209,6 +223,8 @@ curl -s "$BASE_URL/users/$USER_ID" \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
+- `includeClosed` (optional query parameter; *planned: SANDBOX from 2026-12-08*): `true` also lists cards that can no longer be used (see [cards](#cards)). `false` or omitted returns the default response. Any other value returns `400`.
+
 - 200:
   ```json
   {
@@ -228,6 +244,7 @@ curl -s "$BASE_URL/users/$USER_ID" \
   - A user with no cards returns `"cards": []`, never `null`.
   - Card number, CVV, BIN, billing address, name and email are not included.
   - `inviteCode`, `invitedByUserId`, `invitedByInviteCode` and `inviteEnabled` mean the same as in [`GET /users/list`](#get-userslist).
+- 400: `includeClosed` is not `true` or `false` (*planned, with `includeClosed`*).
 - 403: missing scope.
 - 404: the user id is not attributed to you, or does not exist.
 - 502: card issuance status could not be retrieved. This is distinct from "no cards" — retry rather than treating it as an empty list.
@@ -285,9 +302,11 @@ The overall `kycStatus` is derived as follows.
 | `physical` | `shipped` | Shipped; unusable until it reaches the cardholder |
 | `physical` | `activated` | Activated and usable |
 | either | `frozen` | Temporarily suspended, by the user or by support |
+| either | `cancelled` | *Planned: SANDBOX from 2026-12-08.* No longer usable: stopped working before its expiry date — cancelled by the user, by support or by the card issuer. Listed only with `includeClosed=true` |
+| either | `expired` | *Planned: SANDBOX from 2026-12-08.* No longer usable: reached its expiry date. Listed only with `includeClosed=true` |
 
 - `frozen` takes precedence over the form-factor state: an activated physical card that is locked also reports `frozen`.
-- Cancelled and deactivated cards are not listed.
+- Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *Planned (SANDBOX from 2026-12-08):* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the [`card.closed`](webhooks.md) webhook.
 
 ## PUT /users/{userId}/invite
 
