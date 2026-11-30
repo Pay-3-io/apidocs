@@ -30,6 +30,6 @@ curl -X POST "$BASE_URL/card/issue_card" \
 | `POST /kyc/submit` |
 | `POST /pool/transfer` |
 
-Requests without the header still work, but sending it on these operations is strongly recommended.
+`POST /pool/transfer` **requires** the header (`400` without it). On the other endpoints a request without the header still works, but sending it is strongly recommended.
 
 See also: [Quickstart](quickstart.md) · [openapi.yaml](openapi.yaml)

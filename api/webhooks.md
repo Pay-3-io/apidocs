@@ -75,11 +75,11 @@ Process deliveries idempotently, de-duplicating on the body's `id` (equal to `X-
 |---|---|---|
 | `user.registered` | A new user signs up through your referral link, or through the invite code of one of your users | `userId, email, name, partnerRefCode, registeredAt, inviteCode, invitedByUserId, invitedByInviteCode, inviteEnabled` |
 | `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
-| `card.issued` | A virtual card is issued | `userId, cardId, cardType, issuedAt` |
+| `card.issued` | A card is issued (`cardType` is `virtual` or `physical`) | `userId, cardId, cardType, issuedAt` |
 | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
 | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
 | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
-| `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt` |
+| `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt, settlementMode` |
 | `pool.transfer.failed` | A charge fails and the amount is returned | `transferId, userId, amount, reason, compensatedAt` |
 
 **`user.registered`** fires only for browser sign-ups carrying `?ref=`; `POST /users/register` does not emit it, because its response already returns `userId`. `partnerRefCode` is the same value that `GET /users/list` returns as `referralCode` for that user, so the two can be compared directly.

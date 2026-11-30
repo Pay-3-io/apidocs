@@ -88,7 +88,7 @@ curl -s "$BASE_URL/users/list?limit=50&offset=0" \
 
 - Ordering is fixed: newest `registeredAt` first, ties broken by `userId`. Because the order is fixed, advancing `offset` neither skips nor repeats rows.
 - `paging.total` is the number of users attributed to you that match the filters below, before `limit` is applied.
-- `limit`, `offset`, `referralCode` and `kycStatus` are **the only accepted parameters**, and names are case-sensitive. Any other name (including a misspelling such as `?userid=`) returns `400`, with the accepted names listed in the body; an unrecognised filter is never silently dropped and returned as an unfiltered `200` (see [Query parameter validation](pool.md#query-parameter-validation)).
+- `limit`, `offset`, `referralCode` and `kycStatus` are **the only accepted parameters**, and names are case-sensitive. Any other name (including a misspelling such as `?userid=`) returns `400`, with the accepted names listed in the body; an unrecognised filter is never silently dropped and returned as an unfiltered `200` (see [Query parameters](pool.md#query-parameters)).
 - Sort options and CSV export are not currently offered.
 
 ### Filters

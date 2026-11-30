@@ -64,7 +64,7 @@ Current pool balance, for refill decisions.
 `?currency=USD` is optional; a pool holds a single currency today, so the response is identical either way, but sending it keeps your code unchanged if pools become multi-currency. A value that is not a three-letter currency code returns `400`; a currency other than the pool's returns `404`, the same response as "no pool".
 
 - `404` — no pool account has been opened yet.
-- `400` — any other query parameter. This endpoint takes none and always returns the current balance. For a balance at a past point in time, follow `balanceAfter` in `GET /pool/ledger`.
+- `400` — any other query parameter. `currency` is the only one accepted; the endpoint always returns the current balance. For a balance at a past point in time, follow `balanceAfter` in `GET /pool/ledger`.
 
 ## GET /pool/deposit_address
 
@@ -99,7 +99,7 @@ The pool deposit addresses. `currency` says what to send, `network` says which c
 Creates a charge instruction. The `Idempotency-Key` header is required.
 
 - Headers: `Idempotency-Key: <unique>`
-- Body: `{ "userId": "<uuid>", "amount": "300.00" }`, where `amount` is a string with at most two decimals
+- Body: `{ "userId": "<uuid>", "amount": "300.00" }`, where `amount` is a string with at most two decimals (a JSON number is also accepted)
 - `202`: `{ "transferId": "pt_...", "status": "pending" }`
 
 Completion is not returned synchronously. Observe it through the `pool.transfer.completed` / `pool.transfer.failed` webhooks ([Webhooks](webhooks.md)) or `GET /pool/transfer/{transferId}`.
@@ -166,7 +166,7 @@ State of a single instruction.
 List of instructions, newest `createdAt` first.
 
 - Query: `status`, `userId`, `from`, `to`, `limit`, `offset` — see [Query parameters](#query-parameters)
-- `200`: `{ "data": [ ...same shape as GET /pool/transfer... ], "paging": { limit, offset, total } }`
+- `200`: `{ "data": [ ...same shape as GET /pool/transfer, without `currency`... ], "paging": { limit, offset, total } }`
 
 `userId` accepts only a uuid, the same value as `userId` in `GET /users/list`. A well-formed uuid that is not attributed to you returns `200` with `"total": 0`.
 
@@ -266,7 +266,7 @@ $ curl -s "$BASE_URL/pool/ledger?userid=abc" -H "Authorization: Bearer $TOKEN"
 | `GET /users/deposits` | `limit`, `offset`, `from`, `to`, `referralCode`, `userId` (`from` / `to` apply to `depositedAt`, both inclusive) |
 | `GET /referral-codes` | (none; always returns all codes) |
 | `GET /referral-codes/stats` | `from`, `to` (same date boundaries as below) |
-| `GET /pool/balance` | (none; always returns the current balance) |
+| `GET /pool/balance` | `currency` (optional; always returns the current balance) |
 | `GET /pool/deposit_address` | (none; always returns every registered address) |
 
 ### Date boundaries
