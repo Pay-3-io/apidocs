@@ -77,7 +77,7 @@ Process deliveries idempotently, de-duplicating on the body's `id` (equal to `X-
 | `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
 | `card.issued` | A card is issued (`cardType` is `virtual` or `physical`) | `userId, cardId, cardType, issuedAt` |
 | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
-| `card.closed` | *Planned (SANDBOX from 2026-12-08).* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
+| `card.closed` | *SANDBOX only for now.* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
 | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
 | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
 | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt, settlementMode` |
@@ -105,9 +105,9 @@ A user who signs up with the invite code of one of your users (the code in that 
 
 **`card.activated`** applies to physical cards only, so `cardType` is always `physical`. It fires on successful activation and not on re-activation. Virtual cards are usable as soon as they are issued and emit `card.issued` only.
 
-### card.closed — planned (SANDBOX from 2026-12-08)
+### card.closed — SANDBOX only for now
 
-**Planned — available in SANDBOX from 2026-12-08.** The event is not sent yet.
+**Available in SANDBOX. Production release to follow (date will be announced).** The event is not sent in production yet.
 
 **`card.closed`** is sent once per card when it can no longer be used. `status` is the same value that `cards[].status` returns for that card in `GET /users/{userId}` and `POST /card/fetch_cards`:
 

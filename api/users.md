@@ -71,7 +71,7 @@ curl -s "$BASE_URL/users/list?limit=50&offset=0" \
 | `referralCode` | The referral code fixed at sign-up. `null` for users created through `POST /users/register` without one |
 | `kycStatus` | Overall status. Same vocabulary and same evaluation as `GET /users/{userId}` (see [kycStatus and kyc](#kycstatus-and-kyc)) |
 | `kyc` | Per-stage status `{ identity: { status }, cardIssuer: { status } }` (same as above) |
-| `cardStatus` | Summary of card issuance: `issued` (at least one card that has not been cancelled or expired), `closed` (cards were issued, but none of them can be used any more — *planned: SANDBOX from 2026-12-08; until then such users are reported as `not_issued` or `issued`*) or `not_issued` |
+| `cardStatus` | Summary of card issuance: `issued` (at least one card that has not been cancelled or expired), `closed` (cards were issued, but none of them can be used any more — *SANDBOX only for now; in production such users are reported as `not_issued` or `issued`*) or `not_issued` |
 | `inviteCode` | The user's own invite code, issued by Pay3 at sign-up (the code their invite link carries) |
 | `invitedByUserId` | The user who invited them. `null` for users who signed up with a referral code directly, or were created through `POST /users/register` |
 | `invitedByInviteCode` | The invite code of the user who invited them (the code they signed up with). Same value as in the [`user.registered`](webhooks.md) webhook. `null` whenever `invitedByUserId` is `null` |
@@ -221,7 +221,7 @@ curl -s "$BASE_URL/users/$USER_ID" \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
-- `includeClosed` (optional query parameter; *planned: SANDBOX from 2026-12-08*): `true` also lists cards that can no longer be used (see [cards](#cards)). `false` or omitted returns the default response. Any other value returns `400`.
+- `includeClosed` (optional query parameter; *SANDBOX only for now*): `true` also lists cards that can no longer be used (see [cards](#cards)). `false` or omitted returns the default response. Any other value returns `400`.
 
 - 200:
   ```json
@@ -242,7 +242,7 @@ curl -s "$BASE_URL/users/$USER_ID" \
   - A user with no cards returns `"cards": []`, never `null`.
   - Card number, CVV, BIN, billing address, name and email are not included.
   - `inviteCode`, `invitedByUserId`, `invitedByInviteCode` and `inviteEnabled` mean the same as in [`GET /users/list`](#get-userslist).
-- 400: `includeClosed` is not `true` or `false` (*planned, with `includeClosed`*).
+- 400: `includeClosed` is not `true` or `false` (*SANDBOX only for now, with `includeClosed`*).
 - 403: missing scope.
 - 404: the user id is not attributed to you, or does not exist.
 - 502: card issuance status could not be retrieved. This is distinct from "no cards" — retry rather than treating it as an empty list.
@@ -300,11 +300,11 @@ The overall `kycStatus` is derived as follows.
 | `physical` | `shipped` | Shipped; unusable until it reaches the cardholder |
 | `physical` | `activated` | Activated and usable |
 | either | `frozen` | Temporarily suspended, by the user or by support |
-| either | `cancelled` | *Planned: SANDBOX from 2026-12-08.* No longer usable: stopped working before its expiry date — cancelled by the user, by support or by the card issuer. Listed only with `includeClosed=true` |
-| either | `expired` | *Planned: SANDBOX from 2026-12-08.* No longer usable: reached its expiry date. Listed only with `includeClosed=true` |
+| either | `cancelled` | *SANDBOX only for now.* No longer usable: stopped working before its expiry date — cancelled by the user, by support or by the card issuer. Listed only with `includeClosed=true` |
+| either | `expired` | *SANDBOX only for now.* No longer usable: reached its expiry date. Listed only with `includeClosed=true` |
 
 - `frozen` takes precedence over the form-factor state: an activated physical card that is locked also reports `frozen`.
-- Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *Planned (SANDBOX from 2026-12-08):* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the [`card.closed`](webhooks.md) webhook.
+- Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *SANDBOX only for now:* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the [`card.closed`](webhooks.md) webhook.
 
 ## PUT /users/{userId}/invite
 

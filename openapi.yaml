@@ -543,9 +543,9 @@ info:
       - These six fields are the entire response. Card-platform internal identifiers, billing address, email, price lists and feature flags are not included.
       - Card type, status and last four digits are also available per user from `cards` in `GET /users/{userId}` (**Users**).
 
-    #### Cancelled and expired cards — planned (SANDBOX from 2026-12-08)
+    #### Cancelled and expired cards — SANDBOX only for now
 
-    **Planned — available in SANDBOX from 2026-12-08.** Until then the request body is `{ userId }`, the fields below are not accepted, and the response is as described above.
+    **Available in SANDBOX. Production release to follow (date will be announced).** Until then, in production the request body is `{ userId }`, the fields below are not accepted, and the response is as described above.
 
     Two optional body fields will let you read cards that can no longer be used: `{ userId, includeClosed?, cardId? }`.
 
@@ -753,7 +753,7 @@ info:
     | `referralCode` | The referral code fixed at sign-up. `null` for users created through `POST /users/register` without one |
     | `kycStatus` | Overall status. Same vocabulary and same evaluation as `GET /users/{userId}` (see **kycStatus and kyc**) |
     | `kyc` | Per-stage status `{ identity: { status }, cardIssuer: { status } }` (same as above) |
-    | `cardStatus` | Summary of card issuance: `issued` (at least one card that has not been cancelled or expired), `closed` (cards were issued, but none of them can be used any more — *planned: SANDBOX from 2026-12-08; until then such users are reported as `not_issued` or `issued`*) or `not_issued` |
+    | `cardStatus` | Summary of card issuance: `issued` (at least one card that has not been cancelled or expired), `closed` (cards were issued, but none of them can be used any more — *SANDBOX only for now; in production such users are reported as `not_issued` or `issued`*) or `not_issued` |
     | `inviteCode` | The user's own invite code, issued by Pay3 at sign-up (the code their invite link carries) |
     | `invitedByUserId` | The user who invited them. `null` for users who signed up with a referral code directly, or were created through `POST /users/register` |
     | `invitedByInviteCode` | The invite code of the user who invited them (the code they signed up with). Same value as in the **`user.registered`** webhook. `null` whenever `invitedByUserId` is `null` |
@@ -903,7 +903,7 @@ info:
       -H "Authorization: Bearer $ACCESS_TOKEN"
     ```
 
-    - `includeClosed` (optional query parameter; *planned: SANDBOX from 2026-12-08*): `true` also lists cards that can no longer be used (see **cards**). `false` or omitted returns the default response. Any other value returns `400`.
+    - `includeClosed` (optional query parameter; *SANDBOX only for now*): `true` also lists cards that can no longer be used (see **cards**). `false` or omitted returns the default response. Any other value returns `400`.
 
     - 200:
       ```json
@@ -924,7 +924,7 @@ info:
       - A user with no cards returns `"cards": []`, never `null`.
       - Card number, CVV, BIN, billing address, name and email are not included.
       - `inviteCode`, `invitedByUserId`, `invitedByInviteCode` and `inviteEnabled` mean the same as in **`GET /users/list`**.
-    - 400: `includeClosed` is not `true` or `false` (*planned, with `includeClosed`*).
+    - 400: `includeClosed` is not `true` or `false` (*SANDBOX only for now, with `includeClosed`*).
     - 403: missing scope.
     - 404: the user id is not attributed to you, or does not exist.
     - 502: card issuance status could not be retrieved. This is distinct from "no cards" — retry rather than treating it as an empty list.
@@ -982,11 +982,11 @@ info:
     | `physical` | `shipped` | Shipped; unusable until it reaches the cardholder |
     | `physical` | `activated` | Activated and usable |
     | either | `frozen` | Temporarily suspended, by the user or by support |
-    | either | `cancelled` | *Planned: SANDBOX from 2026-12-08.* No longer usable: stopped working before its expiry date — cancelled by the user, by support or by the card issuer. Listed only with `includeClosed=true` |
-    | either | `expired` | *Planned: SANDBOX from 2026-12-08.* No longer usable: reached its expiry date. Listed only with `includeClosed=true` |
+    | either | `cancelled` | *SANDBOX only for now.* No longer usable: stopped working before its expiry date — cancelled by the user, by support or by the card issuer. Listed only with `includeClosed=true` |
+    | either | `expired` | *SANDBOX only for now.* No longer usable: reached its expiry date. Listed only with `includeClosed=true` |
 
     - `frozen` takes precedence over the form-factor state: an activated physical card that is locked also reports `frozen`.
-    - Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *Planned (SANDBOX from 2026-12-08):* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the **`card.closed`** webhook.
+    - Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *SANDBOX only for now:* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the **`card.closed`** webhook.
 
     ## PUT /users/{userId}/invite
 
@@ -1649,7 +1649,7 @@ info:
     | `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
     | `card.issued` | A card is issued (`cardType` is `virtual` or `physical`) | `userId, cardId, cardType, issuedAt` |
     | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
-    | `card.closed` | *Planned (SANDBOX from 2026-12-08).* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
+    | `card.closed` | *SANDBOX only for now.* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
     | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
     | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
     | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt, settlementMode` |
@@ -1677,9 +1677,9 @@ info:
 
     **`card.activated`** applies to physical cards only, so `cardType` is always `physical`. It fires on successful activation and not on re-activation. Virtual cards are usable as soon as they are issued and emit `card.issued` only.
 
-    ### card.closed — planned (SANDBOX from 2026-12-08)
+    ### card.closed — SANDBOX only for now
 
-    **Planned — available in SANDBOX from 2026-12-08.** The event is not sent yet.
+    **Available in SANDBOX. Production release to follow (date will be announced).** The event is not sent in production yet.
 
     **`card.closed`** is sent once per card when it can no longer be used. `status` is the same value that `cards[].status` returns for that card in `GET /users/{userId}` and `POST /card/fetch_cards`:
 
@@ -2129,7 +2129,7 @@ paths:
                           description: |
                             `issued` = at least one card that has not been cancelled or expired.
                             `closed` = cards were issued, but none of them can be used any more
-                            (Planned — available in SANDBOX from 2026-12-08; until then not returned).
+                            (Available in SANDBOX; not returned in production yet).
                             `not_issued` = no card has been issued.
                           example: issued
                         inviteCode:
@@ -2373,7 +2373,7 @@ paths:
             type: string
             enum: ["true", "false"]
           description: |
-            Planned — available in SANDBOX from 2026-12-08.
+            Available in SANDBOX. Production release to follow (date will be announced).
             `true` also lists cards that can no longer be used (`cancelled` / `expired`), after the
             usable ones, and adds `closedAt` to every card. Omitted or `false` returns the default
             response unchanged. Any other value returns `400`.
@@ -2419,7 +2419,7 @@ paths:
                           description: |
                             `cancelled` = stopped working before its expiry date (cancelled by the user,
                             by support or by the card issuer). `expired` = reached its expiry date.
-                            Both appear only with `includeClosed=true`. Planned — available in SANDBOX from 2026-12-08.
+                            Both appear only with `includeClosed=true`. Available in SANDBOX. Production release to follow (date will be announced).
                           example: active
                         closedAt:
                           type: string
@@ -3302,7 +3302,7 @@ paths:
       summary: Fetch all cards for a user
       description: >
         Returns a list of virtual cards associated with the given user.
-        `includeClosed` and `cardId` are planned (available in SANDBOX from 2026-12-08).
+        `includeClosed` and `cardId` are available in SANDBOX. Production release to follow (date will be announced).
         Without `includeClosed: true` or `cardId` the response is unchanged: only usable cards,
         with the six fields below. With either of them every card also carries `closedAt`.
       tags:
@@ -3321,14 +3321,14 @@ paths:
                 includeClosed:
                   type: boolean
                   description: >
-                    Planned — available in SANDBOX from 2026-12-08.
+                    Available in SANDBOX. Production release to follow (date will be announced).
                     `true` appends the user's cards that can no longer be used (`cancelled` / `expired`)
                     after the usable ones. A value that is not a boolean returns `400`.
                   example: true
                 cardId:
                   type: string
                   description: >
-                    Planned — available in SANDBOX from 2026-12-08.
+                    Available in SANDBOX. Production release to follow (date will be announced).
                     Returns only this card, including a card that can no longer be used (no
                     `includeClosed` needed). An unknown id returns `200` with `data: []`. A value that
                     is not a non-empty string returns `400`. Use it to confirm a card's final state
@@ -3351,7 +3351,7 @@ paths:
                   data:
                     type: array
                     description: >
-                      Whitelisted card summaries. These six fields (plus `closedAt` when the planned
+                      Whitelisted card summaries. These six fields (plus `closedAt` when the SANDBOX-only
                       `includeClosed` or `cardId` is given) are the entire response —
                       the card platform's raw payload, internal identifiers (account/budget/
                       cardholder/balance ids), billing address, email, and pricing/feature
@@ -3374,7 +3374,7 @@ paths:
                           description: >
                             `cancelled` = stopped working before its expiry date (cancelled by the user,
                             by support or by the card issuer). `expired` = reached its expiry date.
-                            Both appear only with `includeClosed` or `cardId`. Planned — available in SANDBOX from 2026-12-08.
+                            Both appear only with `includeClosed` or `cardId`. Available in SANDBOX. Production release to follow (date will be announced).
                           example: active
                         last4:
                           type: string
@@ -4936,7 +4936,7 @@ components:
     CardClosedWebhookData:
       type: object
       description: >
-        Planned — available in SANDBOX from 2026-12-08.
+        Available in SANDBOX. Production release to follow (date will be announced).
         `data` of the `card.closed` webhook, sent once per card when it can no longer be used.
         `status` is the same value as `cards[].status` for that card. A card deleted through Pay3 is
         reported immediately; a change on the card platform's side as soon as Pay3 is notified, and
