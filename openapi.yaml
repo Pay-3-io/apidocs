@@ -853,8 +853,6 @@ info:
     - 400: invalid `limit` / `offset` / `from` / `to` / `referralCode` / `userId`, `from` later than `to`, or an unaccepted parameter name. Body: `{ "message": ..., "code": 400 }`.
     - 403: `Insufficient scope: users:deposits required`. Clients holding `users:read` or `users:write` satisfy it automatically; `users:status` alone is not enough because this endpoint returns email and name, and clients with no scopes configured do not pass.
 
-    > **`exchangeRate`, `usdAmount`, `depositFeeRate`, `depositFee`, `creditedAmount`, `creditedAt`: Available in SANDBOX. Production release to follow (date will be announced).** Until then the production response carries the first twelve fields only.
-
     | Field | Meaning |
     |---|---|
     | `id` | Pay3's id for the deposit record |
@@ -5051,7 +5049,6 @@ components:
           description: |
             Rate used to convert the token into USD, as a string (not rounded).
             `null` until crediting to the card balance is confirmed.
-            Available in SANDBOX. Production release to follow (date will be announced).
           example: "0.998573"
         usdAmount:
           type: string
@@ -5060,7 +5057,6 @@ components:
             USD value of the deposit after conversion, with 2 decimals. When several deposits
             are credited in one go, the converted total is split in proportion to `amount`.
             `null` until crediting is confirmed.
-            Available in SANDBOX. Production release to follow (date will be announced).
           example: "1000.57"
         depositFeeRate:
           type: string
@@ -5068,7 +5064,6 @@ components:
           description: |
             Partner deposit fee rate that applied, as a decimal fraction (`"0.01"` is 1%,
             `"0"` when no fee applied). `null` until crediting is confirmed.
-            Available in SANDBOX. Production release to follow (date will be announced).
           example: "0.01"
         depositFee:
           type: string
@@ -5076,7 +5071,6 @@ components:
           description: |
             Partner deposit fee taken from this deposit in USD, with 2 decimals (`"0.00"`
             when no fee applied). `null` until crediting is confirmed.
-            Available in SANDBOX. Production release to follow (date will be announced).
           example: "10.00"
         creditedAmount:
           type: string
@@ -5084,13 +5078,12 @@ components:
           description: |
             Amount added to the user's card balance in USD, with 2 decimals:
             `usdAmount − depositFee`. `null` until crediting is confirmed.
-            Available in SANDBOX. Production release to follow (date will be announced).
           example: "990.57"
         creditedAt:
           type: string
           format: date-time
           nullable: true
-          description: When the amount was credited to the user's card balance (ISO 8601, UTC). `null` until crediting is confirmed. Available in SANDBOX. Production release to follow (date will be announced).
+          description: When the amount was credited to the user's card balance (ISO 8601, UTC). `null` until crediting is confirmed.
           example: "2026-11-25T12:49:42.000Z"
     ErrorResponse:
       type: object
