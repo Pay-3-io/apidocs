@@ -203,9 +203,9 @@ Lists a user's cards.
   - These six fields are the entire response. Card-platform internal identifiers, billing address, email, price lists and feature flags are not included.
   - Card type, status and last four digits are also available per user from `cards` in `GET /users/{userId}` ([Users](users.md)).
 
-#### Cancelled and expired cards — planned (SANDBOX from 2026-12-08)
+#### Cancelled and expired cards — SANDBOX only for now
 
-**Planned — available in SANDBOX from 2026-12-08.** Until then the request body is `{ userId }`, the fields below are not accepted, and the response is as described above.
+**Available in SANDBOX. Production release to follow (date will be announced).** Until then, in production the request body is `{ userId }`, the fields below are not accepted, and the response is as described above.
 
 Two optional body fields will let you read cards that can no longer be used: `{ userId, includeClosed?, cardId? }`.
 
