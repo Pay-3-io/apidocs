@@ -171,8 +171,6 @@ curl -s "$BASE_URL/users/deposits?limit=50&offset=0" \
 - 400: invalid `limit` / `offset` / `from` / `to` / `referralCode` / `userId`, `from` later than `to`, or an unaccepted parameter name. Body: `{ "message": ..., "code": 400 }`.
 - 403: `Insufficient scope: users:deposits required`. Clients holding `users:read` or `users:write` satisfy it automatically; `users:status` alone is not enough because this endpoint returns email and name, and clients with no scopes configured do not pass.
 
-> **`exchangeRate`, `usdAmount`, `depositFeeRate`, `depositFee`, `creditedAmount`, `creditedAt`: Available in SANDBOX. Production release to follow (date will be announced).** Until then the production response carries the first twelve fields only.
-
 | Field | Meaning |
 |---|---|
 | `id` | Pay3's id for the deposit record |
