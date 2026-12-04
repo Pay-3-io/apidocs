@@ -230,8 +230,8 @@ curl -s "$BASE_URL/users/$USER_ID" \
     "kycStatus": "approved",
     "kyc": { "identity": { "status": "approved" }, "cardIssuer": { "status": "approved" } },
     "cards": [
-      { "cardType": "virtual", "status": "active" },
-      { "cardType": "physical", "status": "shipped" }
+      { "cardType": "virtual", "status": "active", "program": "standard" },
+      { "cardType": "physical", "status": "shipped", "program": "standard" }
     ],
     "inviteCode": "K7M2Q9XA",
     "invitedByUserId": null,
@@ -254,6 +254,22 @@ Verification runs in **two stages**: a first-line identity check through Sumsub 
 - `kycStatus` — the overall status. `approved` means top-up instructions and card issuance will go through.
 - `kyc.identity.status` — first-line identity check (Sumsub).
 - `kyc.cardIssuer.status` — the card issuer's review.
+- `kyc.identity.reason` / `kyc.cardIssuer.reason` — why the stage is in that status, or `null`. Returned by `GET /users/{userId}` only (not by `GET /users/list`). The statuses themselves are unchanged; the reason only adds detail.
+
+  | `kyc.identity.reason` | Meaning |
+  |---|---|
+  | `resubmission_requested` | Documents were not accepted and the user was asked to submit them again. The status returns to `pending` when they do |
+  | `rejected_final` | The identity check was rejected and resubmitting will not change it |
+  | `manual_review` | Pay3 is reviewing this user by hand. Nothing to do on your side |
+  | `review_reopened` | An approved user is being re-reviewed. The status stays `approved` and the user can keep using the service |
+
+  | `kyc.cardIssuer.reason` | Meaning |
+  |---|---|
+  | `additional_information_required` | The card issuer asked for more information. Pay3 handles it; the status stays `pending` meanwhile |
+  | `canceled` | The issuer's review was cancelled and Pay3 will submit it again |
+  | `rejected` | The issuer rejected the user |
+
+  The `user.kyc.updated` webhook carries the same value as `stageReason` for the stage it reports.
 
 ```json
 {
@@ -305,6 +321,7 @@ The overall `kycStatus` is derived as follows.
 
 - `frozen` takes precedence over the form-factor state: an activated physical card that is locked also reports `frozen`.
 - Cards that can no longer be used (`cancelled`, `expired`) are not listed by default. *SANDBOX only for now:* with `includeClosed=true` they are appended after the usable cards as `{ cardType, status, closedAt }`, and every usable card also carries `closedAt: null`. `closedAt` is when Pay3 first learned the card was unusable (ISO 8601, or `null` if that is not known). The card's expiry date itself is never returned. The change is also sent as the [`card.closed`](webhooks.md) webhook.
+- Each card carries `program`, the [card program](endpoints.md#card-programs) it belongs to. This list reads the `standard` program only. For the full list across programs, use `POST /card/fetch_cards`.
 
 ## PUT /users/{userId}/invite
 

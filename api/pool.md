@@ -24,9 +24,9 @@ A missing scope returns `403 Insufficient scope: <scope> required`.
 
 ## Source IP allowlist
 
-Calls made with a token obtained from an API key are accepted only from IP addresses registered under **Developer → Source IPs** in the console. The rule is identical in sandbox and production.
+Once you register IP addresses under **Developer → Source IPs** in the console, calls made with a token obtained from an API key are accepted only from those addresses. The rule is identical in sandbox and production.
 
-- While no IP is registered, every endpoint returns `403 ip_not_registered`. Console access is unaffected, so you can register addresses at any time.
+- While no IP is registered, calls are accepted from any address, **unless Pay3 has made registration mandatory for your client** — in that case every endpoint returns `403 ip_not_registered` until you register one. Console access is unaffected, so you can register addresses at any time.
 - A call from an unregistered IP returns `403 ip_not_allowed`.
 - The source is taken from the connecting IP. Forwarded headers such as `x-forwarded-for` and `x-real-ip` are ignored, because a client can set them freely.
 - IPv4, IPv6, and CIDR entries are accepted, up to 20 entries.
@@ -124,7 +124,7 @@ This is exactly the set readable through `GET /users/{userId}` ([Users](users.md
 
 | Status | Meaning |
 |---|---|
-| 400 | `Idempotency-Key` missing, `userId` missing, or `amount` malformed |
+| 400 | `Idempotency-Key` missing, body not a JSON object (`Invalid JSON body`), `userId` missing, or `amount` malformed |
 | 402 | Insufficient pool balance |
 | 404 | User not found (another partner's user returns `404` even if it exists) |
 | 409 | Same key sent with a different body, or a request with that key is still in flight |
@@ -288,7 +288,7 @@ A single day is `?from=2026-09-15&to=2026-09-15`; there is no need to pass the n
 
 ## Unknown paths and error bodies
 
-- Unrecognised paths and unsupported HTTP methods return a JSON `404`: `{ "message": "Unknown endpoint. ...", "code": 404 }`. A misspelling such as `POST /pool/tranfer` never returns success. The `/kyc/*` and `/card/*` subtrees resolve `userId` before routing, so their responses to unknown paths depend on the body ([Endpoints](endpoints.md#unknown-paths-and-error-bodies)).
+- Unrecognised paths and unsupported HTTP methods return a JSON `404`: `{ "message": "Unknown endpoint. ...", "code": 404 }`. A misspelling such as `POST /pool/tranfer` never returns success. This holds for every subtree, including `/kyc/*` and `/card/*` ([Endpoints](endpoints.md#unknown-paths-and-error-bodies)).
 - A request can be answered at the edge before it reaches the application, in which case the error body is not JSON. Check `content-type` in your error handling and make sure your parser tolerates a non-JSON body.
 
 ## Settlement modes

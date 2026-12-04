@@ -74,10 +74,11 @@ Process deliveries idempotently, de-duplicating on the body's `id` (equal to `X-
 | Event | Emitted when | `data` fields |
 |---|---|---|
 | `user.registered` | A new user signs up through your referral link, or through the invite code of one of your users | `userId, email, name, partnerRefCode, registeredAt, inviteCode, invitedByUserId, invitedByInviteCode, inviteEnabled` |
-| `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, name, updatedAt` |
+| `user.kyc.updated` | The result of either verification stage changes | `userId, kycStatus, stage, stageStatus, stageReason, name, updatedAt` |
 | `card.issued` | A card is issued (`cardType` is `virtual` or `physical`) | `userId, cardId, cardType, issuedAt` |
 | `card.activated` | A physical card is activated | `userId, cardId, cardType, activatedAt` |
 | `card.closed` | *SANDBOX only for now.* A card can no longer be used (cancelled or expired) | `userId, cardId, cardType, status, closedAt` |
+| `transaction.created` | A card payment by one of your users is authorised or declined | `userId, transaction` — `transaction` is `{ id, kind, status, amount, currency, cardId, occurredAt, merchant: { name, city, country, mcc } }`. `kind` is `"spend"`; `status` is `"completed"` or `"declined"`; `amount` is the amount in the merchant's `currency` (a number); `occurredAt` is the time of the payment in epoch milliseconds, as a string (`"1795941460052"`) |
 | `pool.deposit.credited` | A pool credit is applied | `referenceId, grossAmount, feeAmount, netAmount, available, currency, transactionHash, chain, sourceAddress, creditedAt` |
 | `pool.deposit.held` | A deposit to your pool arrived but was not credited | `transactionHash, chain, reason` |
 | `pool.transfer.completed` | A charge is applied | `transferId, userId, amount, settledAt, settlementMode` |
@@ -96,7 +97,7 @@ A user who signs up with the invite code of one of your users (the code in that 
   "inviteCode": "K7M2Q9XA", "invitedByUserId": "<A>", "invitedByInviteCode": "P4HZ8N2C", "inviteEnabled": false }
 ```
 
-**`user.kyc.updated`** covers two stages — first-line identity verification (`identity`) and the card issuer's own review (`card_issuer`) — and is sent whenever either changes. `stage` is the stage that changed and `stageStatus` its new status (`approved`, `rejected`, `pending`). `kycStatus` is the overall status, where `approved` means charge instructions and card issuance will pass (same rules as [Users](users.md)). When only the first stage is approved, `kycStatus` is still `pending`, so wait for the event where `kycStatus` becomes `approved`. `name` is the verified legal name (first and last name) and is set only when `kycStatus` is `approved`; otherwise it is `null`. For users who sign up by email, `user.registered` carries `name: null` because the name is only known after identity verification.
+**`user.kyc.updated`** covers two stages — first-line identity verification (`identity`) and the card issuer's own review (`card_issuer`) — and is sent whenever either changes. `stage` is the stage that changed and `stageStatus` its new status (`approved`, `rejected`, `pending`). `stageReason` says why, using the same values as `kyc.identity.reason` / `kyc.cardIssuer.reason` in [Users](users.md), or `null`. `kycStatus` is the overall status, where `approved` means charge instructions and card issuance will pass (same rules as [Users](users.md)). When only the first stage is approved, `kycStatus` is still `pending`, so wait for the event where `kycStatus` becomes `approved`. `name` is the verified legal name (first and last name) and is set only when `kycStatus` is `approved`; otherwise it is `null`. For users who sign up by email, `user.registered` carries `name: null` because the name is only known after identity verification.
 
 ```json
 { "userId": "<uuid>", "kycStatus": "pending",  "stage": "identity",    "stageStatus": "approved", "name": null,         "updatedAt": "..." }
