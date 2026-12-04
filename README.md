@@ -12,7 +12,14 @@ Pay3 の B2B カード発行 API の公式ドキュメント。`openapi.yaml`（
 - `.nojekyll` — GitHub Pages の Jekyll 変換を止める（`api/*.md` をそのまま配信するため）
 - `CNAME` — カスタムドメイン `developer.pay-3.io` 用
 
-同期手順（backend の docs が更新されたら）:
+**`api/*.md`・`openapi.yaml`・`llms.txt` はここで直接編集しない。** backend-V3 の `main` で `docs/` が変わると、
+backend 側の workflow `docs-sync` がこのリポジトリに同期 PR（ブランチ `docs/sync-from-backend`）を作る。人が中身を見てマージする。
+
+- 直接編集した記述は backend の `main` に無いので、次の同期 PR が消す（2026-12-03 に #15・#17 の節を #18 が消しかけた）
+- SANDBOX で先に出ている機能の案内も、backend の `main` の `docs/` に docs だけの PR で入れる（手順は backend-V3 の `.github/workflows/docs-sync.yml` の先頭のコメント）
+- CI `generated-files.yml` が、同期ブランチ以外の PR がこれらのファイルを変えていたら赤にする
+
+同期 PR がやっていること（手元で同じ結果を作って確かめるとき）:
 ```bash
 cp <backend-V3>/docs/api/{quickstart,authentication,endpoints,users,pool,referral-codes,idempotency,webhooks,environments}.md api/
 cp <backend-V3>/docs/llms.txt .
