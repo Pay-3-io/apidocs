@@ -1,0 +1,42 @@
+name: Generated files are not edited here
+
+# このリポジトリの api/*.md・openapi.yaml・llms.txt は、Pay-3-io/backend-V3 の main の docs/ から作る生成物。
+# 正本は backend-V3 側の 1 か所で、ここを直接編集しない。
+#
+# 直接編集すると、その記述は backend-V3 の main に無いので、次の同期 PR (docs/sync-from-backend) が消す。
+# 2026-12-03: #15・#17 でここに直接入れた「SANDBOX で提供中」の節を、同期 PR #18 が消しかけた (PAY-75)。
+#
+# SANDBOX 先行の案内 (本番はまだの機能) も backend-V3 の main の docs/ に docs だけの PR で入れる。
+# 手順は backend-V3 の .github/workflows/docs-sync.yml の先頭のコメント。
+#
+# この検査は、同期ブランチ以外の PR が生成物を変えていたら赤にする。index.html・README・scripts などは対象外。
+# 赤でもマージ自体は止まらない (止めるには init-docs の branch protection でこの検査を必須にする)。
+on:
+  pull_request:
+    branches: [init-docs]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      HEAD_REF: ${{ github.head_ref }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Refuse direct edits to generated files
+        run: |
+          if [ "$HEAD_REF" = "docs/sync-from-backend" ]; then
+            echo "同期 PR (backend-V3 の docs-sync が作るもの)。検査しない"; exit 0
+          fi
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'api/*.md' openapi.yaml llms.txt)"
+          if [ -z "$changed" ]; then echo "生成物は変えていない"; exit 0; fi
+          echo "::error::生成物を直接編集している。backend-V3 の main の docs/ を直し、同期 PR で反映する (手順: backend-V3 の .github/workflows/docs-sync.yml)"
+          echo "$changed"
+          exit 1
